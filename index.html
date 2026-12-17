@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0d0915">
+<title>The Block · seven concept websites on one street</title>
+<meta name="description" content="A walk past seven concept websites built as demos for Houston businesses.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230d0915'/%3E%3Cpath d='M6 12h20l-2-5H8z' fill='%23ff3b63'/%3E%3Crect x='8' y='13' width='16' height='12' fill='%23ffc53d'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<a class="skip" href="#all">Skip the walk: list all seven sites</a>
+<canvas id="street" aria-hidden="true"></canvas>
+<div id="scrim" aria-hidden="true"></div>
+<div id="hits" aria-hidden="true"></div>
+
+<header class="top">
+  <a class="mark" href="#top">The Block</a>
+  <div class="tools">
+    <a class="pill" href="#all">All 7</a>
+    <button type="button" class="pill quiet" id="motion" aria-pressed="false">Motion on</button>
+    <button type="button" class="pill" id="sound" aria-pressed="false">Sound off</button>
+  </div>
+</header>
+<p id="note" role="status" hidden></p>
+<nav id="dots" aria-label="Shops on the street"></nav>
+
+<main id="top">
+  <section class="hero" aria-labelledby="title">
+    <div class="hero-copy">
+      <h1 id="title">The <br>Block</h1>
+      <p class="lede">Seven concept websites for Houston businesses. <span class="gl">Walk the street and step into any window.</span><span class="flat">Pick any one below to step inside.</span></p>
+      <div class="actions">
+        <button type="button" class="btn primary" id="start">Start the walk</button>
+        <a class="btn" href="#all">See all seven</a>
+      </div>
+      <p class="concept">Concept demos. None was commissioned by, or is affiliated with, the business shown.</p>
+      <ul id="strip" aria-label="The seven demo sites"></ul>
+    </div>
+  </section>
+
+  <div id="stops"></div>
+
+  <section class="stop" id="next" aria-labelledby="h-next">
+    <div class="pin">
+      <article class="card" style="--neon:#ffc53d">
+        <p class="where">Your shop</p>
+        <h2 id="h-next">Your window could be next</h2>
+        <p class="ask">Want one for your shop?</p>
+        <ul class="gets">
+          <li>Customers call you or get directions in one tap.</li>
+          <li>A page laid out for phones, in your own colors and style.</li>
+          <li>A book button to the service you already use (the barber demos hand off to Vagaro, Setmore or Squire).</li>
+        </ul>
+        <ul class="draft">
+          <li><b>DRAFT</b> How it works: owner to fill in.</li>
+          <li><b>DRAFT</b> Price: owner to fill in.</li>
+          <li><b>DRAFT</b> Contact details go here. None added yet.</li>
+        </ul>
+        <div class="emptywin" aria-hidden="true"><svg viewBox="0 0 320 170" width="100%" height="100%">
+          <g fill="rgba(255,250,240,.55)" stroke="#4a260e" stroke-opacity=".6" stroke-width="1.5"><rect x="14" y="12" width="292" height="146" rx="8"/></g>
+          <g fill="#4a260e" fill-opacity=".62"><rect x="26" y="20" width="14" height="14" rx="3"/><rect x="34" y="52" width="122" height="14" rx="4"/><rect x="34" y="72" width="92" height="14" rx="4"/><rect x="34" y="118" width="58" height="24" rx="12"/></g>
+          <g fill="#4a260e" fill-opacity=".28"><rect x="46" y="23" width="46" height="8" rx="4"/><rect x="180" y="24" width="24" height="6" rx="3"/><rect x="212" y="24" width="24" height="6" rx="3"/><rect x="34" y="96" width="116" height="6" rx="3"/><rect x="180" y="50" width="112" height="94" rx="8"/><rect x="14" y="40" width="292" height="1.5"/></g>
+          <g fill="none" stroke="#4a260e" stroke-opacity=".62" stroke-width="1.5"><rect x="252" y="19" width="40" height="16" rx="8"/><rect x="100" y="118" width="58" height="24" rx="12"/></g>
+          <g font-family="system-ui,sans-serif" font-weight="800" font-size="11" text-anchor="middle"><text x="63" y="134" fill="#fff4e0">CALL</text><text x="129" y="134" fill="#4a260e">BOOK</text></g>
+        </svg></div>
+        <div class="actions"><a class="btn primary" href="#all">See all seven</a></div>
+      </article>
+    </div>
+  </section>
+
+  <section id="all" aria-labelledby="all-title">
+    <h2 id="all-title">All seven sites</h2>
+    <p class="lede">Every page keeps its DEMO DRAFT banner, and details still waiting on an owner stay marked DRAFT.</p>
+    <ul id="grid"></ul>
+    <div id="want">
+      <h3>Want one for your shop?</h3>
+      <ul class="gets">
+          <li>Customers call you or get directions in one tap.</li>
+          <li>A page laid out for phones, in your own colors and style.</li>
+          <li>A book button to the service you already use (the barber demos hand off to Vagaro, Setmore or Squire).</li>
+        </ul>
+      <ul class="draft">
+          <li><b>DRAFT</b> How it works: owner to fill in.</li>
+          <li><b>DRAFT</b> Price: owner to fill in.</li>
+          <li><b>DRAFT</b> Contact details go here. None added yet.</li>
+        </ul>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>The street furniture, wall and pavement textures and night sky are free CC0 assets from Poly Haven; the buildings, rain and signs are drawn in code. The street is invented, not a real place in Houston. Business names, addresses and booking services are the ones shown on each demo, which lists where and when they were checked.</p>
+  <p>Fonts: Big Shoulders Display, Plus Jakarta Sans, Bodoni Moda, Zilla Slab, Cormorant Garamond, Oswald, Bricolage Grotesque (SIL Open Font License). See <a href="CREDITS.txt">credits</a>.</p>
+</footer>
+
+<noscript>
+  <div class="noscript">
+    <p>JavaScript is off, so here are the seven concept demos as plain links:</p>
+    <ul>
+      <li><a href="sites/golden-edge-barbershop.html">Golden Edge Barbershop</a></li>
+      <li><a href="sites/cut-and-pride-barbershop.html">Cut and Pride Barbershop</a></li>
+      <li><a href="sites/starter-sparkles-house-cleaning/index.html">Sparkles House Cleaning Services</a></li>
+      <li><a href="sites/plus-red-eye-gallery-tattoo/index.html">Red Eye Gallery Tattoo Studio</a></li>
+      <li><a href="sites/standard-unlimited-auto-services/index.html">Unlimited Auto Services</a></li>
+      <li><a href="sites/humble-nation-barbershop.html">Humble Nation Barbershop</a></li>
+      <li><a href="sites/jays-barbershop-shave-parlor.html">Jay’s Barbershop &amp; Shave Parlor</a></li>
+    </ul>
+  </div>
+</noscript>
+
+<dialog id="viewer" aria-labelledby="v-name">
+  <div class="v-bar">
+    <div class="v-title"><strong id="v-name"></strong><span id="v-note"></span></div>
+    <div class="v-tools">
+      <button type="button" class="pill want" id="v-want">Want one for your shop?</button>
+      <button type="button" class="pill" id="v-prev" aria-label="Previous shop">←</button>
+      <button type="button" class="pill" id="v-next" aria-label="Next shop">→</button>
+      <button type="button" class="pill" id="v-desk" aria-pressed="true">Desktop</button>
+      <button type="button" class="pill" id="v-phone" aria-pressed="false">Phone</button>
+      <a class="pill" id="v-tab" target="_blank" rel="noopener">New tab</a>
+      </div>
+    <button type="button" class="pill solid" id="v-close">Close</button>
+  </div>
+  <div id="stage" data-device="desktop"><iframe id="frame" title="Concept demo"></iframe></div>
+  <img id="ghost" alt="" hidden>
+</dialog>
+
+<script src="js/data.js"></script>
+<script src="js/assets-tex.js"></script>
+<script src="js/assets-models.js"></script>
+<script src="js/scene.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
