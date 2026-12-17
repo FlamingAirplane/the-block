@@ -43,4 +43,6 @@ This repository is the working copy. The live page rebuilds from `main` a minute
 4. **Commit:** `git add -A && git commit -m "What changed"`
 5. **Push:** `git push`, then look at the live page.
 
+Pushing needs write access (a deploy key for this repository only). Without it, use **Add file → Upload files** on GitHub, open the matching folder first so files land in the right place, commit to `main`, then run `git fetch https://github.com/FlamingAirplane/the-block.git main && git reset FETCH_HEAD` to bring your copy back in step.
+
 Keep it public-safe: everything pushed here stays in the history. No review quotes, private notes, contact lists, keys or personal details, and no photo of a real business or person without a known right to use it.
