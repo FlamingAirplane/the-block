@@ -87,8 +87,10 @@ void main(){
     c=texture(uTex,uv).rgb;
     if(uFogK>.001){
       float wiped=uMaskOn>.5?texture(uMask,vec2(vUv.x,1.-vUv.y)).r:0.;
-      vec2 ep=abs(vUv-.5); float rim=smoothstep(.16,.5,max(ep.x,ep.y));
-      float mist=uFogK*mix(.6,1.,rim)*(.74+.34*noise(p*2.3+vec2(0.,uTime*.04))+.2*noise(p*7.));
+      /* mist and drops stay in a band round the glass, thinnest at the top (the DRAFT banner) and bottom (the buttons) */
+      float near_=min(min(vUv.x,1.-vUv.x)*uSize.x,min(vUv.y*3.,(1.-vUv.y)*6.)*uSize.y);
+      float frame=1.-smoothstep(.02,.22,near_);
+      float mist=uFogK*frame*(.74+.34*noise(p*2.3+vec2(0.,uTime*.04))+.2*noise(p*7.));
       /* drops that run down and leave a clear track */
       float col=floor(p.x*3.1), hc=hash(vec2(col,4.));
       float head=1.12-fract(uTime*(.035+.07*hc)+hc*7.)*1.5;
@@ -103,7 +105,7 @@ void main(){
       float r=.08+.13*hash(id+9.);
       float bead=step(.7,hash(id))*smoothstep(r,r*.55,length(f*vec2(1.,.85)));
       float run=on*smoothstep(.075,.05,length(vec2(cx/3.1,(vUv.y-head)*uSize.y*.75)));
-      float drop=max(bead,run)*min(1.,uFogK*1.6)*(1.-wiped);
+      float drop=max(bead,run)*min(1.,uFogK*1.6)*frame*(1.-wiped);
       if(drop>0.){
         vec2 bend=run>bead?vec2(cx*.1,(vUv.y-head)*.4):f*.07;
         c=mix(c,texture(uTex,uv-bend*vec2(1.,-1.)).rgb*1.08,drop);
@@ -213,9 +215,9 @@ void main(){
   float curb=step(abs(rr-curbR),.11);
   float gut=smoothstep(.55,0.,curbR-.11-rr)*step(rr,curbR-.11);
   vec3 pave=texture(uPave,vec2(th*uArcR,rr)/2.3).rgb, road=texture(uRoad,p/3.4).rgb;
-  float pud=smoothstep(.56,.76,noise(p*.23)*.65+noise(p*.61)*.35+gut*.16)*(1.-curb)*(1.-walk*.6);
+  float pud=smoothstep(.45,.70,noise(p*.23)*.65+noise(p*.61)*.35+gut*.16)*(1.-curb)*(1.-walk*.4);
   vec2 n=(vec2(noise(p*2.1+uTime*.06),noise(p*2.1+31.-uTime*.05))-.5)*.004;
-  n+=(vec2(road.r,road.g*.9)-.3)*.02*(1.-pud)*(1.-walk);
+  n+=(vec2(road.r,road.g*.9)-.3)*.008*(1.-pud)*(1.-walk);
   n+=drops(p,uTime)*.006*uRain*(.35+.65*pud);
   float ring=0.;
   for(int i=0;i<10;i++){
@@ -225,7 +227,7 @@ void main(){
     ring+=smoothstep(.09,0.,abs(l-r))*fade+.45*smoothstep(.07,0.,abs(l-r*.62))*fade;
   }
   vec2 uv=gl_FragCoord.xy/uRes+n;
-  float rough=mix(.026,.0035,pud);
+  float rough=mix(.009,.0022,pud);
   vec3 r=vec3(0.); 
   for(int i=0;i<6;i++){ float j=(float(i)-2.5); r+=texture(uRefl,uv+vec2((hash(p*40.+float(i))-.5)*rough*1.2, j*rough*1.35)).rgb; }
   r/=6.;
@@ -237,8 +239,8 @@ void main(){
   vec3 spill=vec3(0.);
   for(int i=0;i<8;i++){ vec2 d=p-uLP[i].xz; spill+=uLC[i]*exp(-dot(d,d)*.14); }
   vec3 V=normalize(uCam-vW);
-  float fres=.22+.78*pow(1.-clamp(V.y,0.,1.),3.);
-  float wet=mix(mix(.2,.09,walk),.62,pud);
+  float fres=.46+.54*pow(1.-clamp(V.y,0.,1.),3.);
+  float wet=mix(mix(.72,.46,walk),1.05,pud);
   vec3 c=alb*(vec3(.3,.27,.44)+spill*.62)*(1.-pud*.55)+r*wet*fres;
   c+=(spill*.34+vec3(.14,.15,.3))*min(ring,1.4)*.42;
   float d=length(vW-uCam); c=mix(c,FOG,smoothstep(40.,120.,d));
@@ -322,11 +324,11 @@ void main(){
 }`;
 
   const MESH_VS = `#version 300 es
-in vec3 aPos; in vec3 aNorm; in vec2 aUv; uniform mat4 uVP, uM; out vec3 vW, vN; out vec2 vT;
-void main(){ vec4 w=uM*vec4(aPos,1.); vW=w.xyz; vN=mat3(uM)*aNorm; vT=aUv; gl_Position=uVP*w; }`;
+in vec3 aPos; in vec3 aNorm; in vec2 aUv; uniform mat4 uVP, uM; out vec3 vW, vN; out vec2 vT; out float vH;
+void main(){ vec4 w=uM*vec4(aPos,1.); vW=w.xyz; vH=aPos.y; vN=mat3(uM)*aNorm; vT=aUv; gl_Position=uVP*w; }`;
   const MESH_FS = COMMON + `
 in vec3 vW, vN; out vec4 o;
-uniform vec3 uColor, uRim, uCam, uKey; uniform int uKind; uniform float uTime, uHot;
+uniform vec3 uColor, uRim, uCam, uKey, uBand; uniform int uKind; uniform float uTime, uHot; in float vH;
 in vec2 vT; uniform sampler2D uTex; uniform vec3 uLP[8], uLC[8];
 /* what polished metal sees: the night sky, the street's glow and passing neon */
 vec3 env(vec3 r){
@@ -338,6 +340,7 @@ vec3 env(vec3 r){
   return c;
 }
 void main(){
+  if(uBand.z!=0.){ bool in_=vH>uBand.x&&vH<uBand.y; if(uBand.z>0.?!in_:in_) discard; }
   vec3 N=normalize(vN), V=normalize(uCam-vW); if(dot(N,V)<0.) N=-N;
   vec3 R=reflect(-V,N); float fr=pow(1.-max(dot(N,V),0.),3.);
   float dif=max(dot(N,uKey),0.), spec=pow(max(dot(R,uKey),0.),42.);
@@ -389,10 +392,19 @@ void main(){
   o=vec4(vC.rgb,a);
 }`;
 
+  const HERO_Z = 2.9; /* how far in front of the wall the door objects stand on phones */
+  const WARM = [1.34, 1.17, .98];
+
   /* ---------- engine ---------- */
   window.createBlockScene = function (canvas, sites) {
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
     if (!gl) return null;
+
+    /* draw calls and triangles in the last frame */
+    const load = { calls: 0, tris: 0 };
+    const drawArrays = gl.drawArrays.bind(gl), drawInstanced = gl.drawArraysInstanced.bind(gl);
+    gl.drawArrays = (kind, first, count) => { load.calls++; if (kind === gl.TRIANGLES) load.tris += count / 3; drawArrays(kind, first, count); };
+    gl.drawArraysInstanced = (kind, first, count, n) => { load.calls++; load.tris += count / 3 * n; drawInstanced(kind, first, count, n); };
 
     function program(vs, fs) {
       const p = gl.createProgram();
@@ -597,62 +609,74 @@ void main(){
       state.dirty = true;
     }
 
-    /* the empty shop: a lit room with the faint outline of a website, no name and no business */
+    /* the empty shop: a finished page with no business on it, clearly marked as a sample */
     function roomCanvas(phone) {
       const c = document.createElement('canvas'), w = c.width = phone ? 640 : 960, h = c.height = phone ? 800 : 600;
       const g = c.getContext('2d');
-      let f = g.createLinearGradient(0, 0, 0, h);
-      f.addColorStop(0, '#7a4a2c'); f.addColorStop(.65, '#e8a860'); f.addColorStop(1, '#a5683a');
-      g.fillStyle = f; g.fillRect(0, 0, w, h);
-      f = g.createRadialGradient(w / 2, 0, 10, w / 2, h * .42, h * .85);
-      f.addColorStop(0, 'rgba(255,247,226,1)'); f.addColorStop(1, 'rgba(255,232,190,0)');
-      g.fillStyle = f; g.fillRect(0, 0, w, h);
-      g.fillStyle = '#5a3520'; g.fillRect(0, h * .87, w, h * .13);
-      g.strokeStyle = '#2f1a0d'; g.lineWidth = 2;
-      for (let x = -w; x < w * 2; x += w / 7) { g.beginPath(); g.moveTo(w / 2 + (x - w / 2) * .6, h * .87); g.lineTo(x, h); g.stroke(); }
       const box = (x, y, bw, bh, r, fill, line) => {
         g.beginPath(); g.roundRect(x, y, bw, bh, r);
         if (fill) { g.fillStyle = fill; g.fill(); }
         if (line) { g.strokeStyle = line; g.lineWidth = 3; g.stroke(); }
       };
-      const ink = 'rgba(74,38,14,.62)', soft = 'rgba(74,38,14,.3)', paper = 'rgba(255,250,240,.6)';
-      const x = w * .09, y = h * .08, pw = w * .82, ph = h * .73, u = pw / 100;
-      box(x, y, pw, ph, 16, paper, ink);
-      /* header: a mark, three links and a small button */
-      const hh = phone ? 70 : 62;
-      box(x + 4 * u, y + hh / 2 - 17, 34, 34, 8, ink);
-      box(x + 4 * u + 46, y + hh / 2 - 7, 16 * u, 14, 7, soft);
-      if (!phone) for (let k = 0; k < 3; k++) box(x + 52 * u + k * 12 * u, y + hh / 2 - 5, 8 * u, 10, 5, soft);
-      box(x + pw - 4 * u - 70, y + hh / 2 - 18, 70, 36, 18, null, ink);
-      g.strokeStyle = soft; g.lineWidth = 3; g.beginPath(); g.moveTo(x, y + hh); g.lineTo(x + pw, y + hh); g.stroke();
-      const button = (bx, by, bw, bh, label, solid, icon) => {
-        box(bx, by, bw, bh, bh / 2, solid ? 'rgba(74,38,14,.78)' : null, ink);
-        const tone = solid ? '#fff4e0' : '#4a260e';
-        g.fillStyle = tone; g.strokeStyle = tone; g.textAlign = 'left'; g.textBaseline = 'middle';
-        g.font = `800 ${Math.round(bh * .46)}px 'Plus Jakarta Sans', sans-serif`;
-        const s = bh * .36, tw = g.measureText(label).width, sx = bx + (bw - tw - s - 14) / 2, sy = by + bh / 2;
-        g.lineWidth = 3.5;
-        if (icon === 'call') { /* handset */
-          g.lineCap = 'round'; g.beginPath(); g.arc(sx + s * .95, sy - s * .5, s * .95, Math.PI * .56, Math.PI * .94); g.stroke();
-          g.lineWidth = 8; for (const t of [.56, .94]) { g.beginPath(); g.arc(sx + s * .95, sy - s * .5, s * .95, Math.PI * (t - .03), Math.PI * (t + .03)); g.stroke(); }
-        } else { /* calendar */
-          g.strokeRect(sx, sy - s / 2, s, s); g.fillRect(sx, sy - s / 2, s, s * .26);
+      const text = (s, x, y, size, color, weight, align, max) => {
+        g.fillStyle = color; g.textAlign = align || 'left'; g.textBaseline = 'middle';
+        g.font = `${weight || 800} ${size}px 'Plus Jakarta Sans', sans-serif`;
+        g.fillText(s, x, y, max);
+      };
+      const ink = '#33202a', cream = '#fbf3e4', amber = '#e8962a';
+      g.fillStyle = cream; g.fillRect(0, 0, w, h);
+      /* sample ribbon and header */
+      g.fillStyle = ink; g.fillRect(0, 0, w, 46);
+      text('SAMPLE PAGE \u00b7 NOT A REAL BUSINESS', w / 2, 24, 21, '#ffd479', 800, 'center', w - 30);
+      const hy = 90, m = phone ? 34 : 48;
+      box(m, hy - 19, 38, 38, 10, amber);
+      text('Your Shop Name', m + 52, hy + 1, 30, ink);
+      if (!phone) ['Services', 'Hours', 'Visit'].forEach((s, k) => text(s, w - m - 250 + k * 100, hy + 1, 19, '#6d5560', 700));
+      g.fillStyle = 'rgba(51,32,42,.14)'; g.fillRect(0, 128, w, 3);
+      /* a drawn storefront: awning, window, door and a plant */
+      const front = (x, y, fw, fh) => {
+        g.save(); g.beginPath(); g.roundRect(x, y, fw, fh, 18); g.clip();
+        g.fillStyle = '#f3c983'; g.fillRect(x, y, fw, fh);
+        g.fillStyle = '#7b4a58'; g.fillRect(x + fw * .1, y + fh * .16, fw * .8, fh * .72);
+        for (let k = 0; k < 8; k++) {
+          g.fillStyle = k % 2 ? '#fff1d6' : '#c8463d';
+          const sx = x + fw * .07 + k * fw * .1075;
+          g.fillRect(sx, y + fh * .2, fw * .1075, fh * .14);
+          g.beginPath(); g.arc(sx + fw * .0537, y + fh * .34, fw * .0537, 0, Math.PI); g.fill();
         }
-        g.fillText(label, sx + s + 14, sy + 1);
+        box(x + fw * .17, y + fh * .47, fw * .37, fh * .32, 6, '#ffe6ab', '#3d2430');
+        g.strokeStyle = '#3d2430'; g.lineWidth = 3; g.beginPath(); g.moveTo(x + fw * .355, y + fh * .47); g.lineTo(x + fw * .355, y + fh * .79); g.stroke();
+        box(x + fw * .61, y + fh * .46, fw * .2, fh * .42, 8, '#2f6f6a', '#3d2430');
+        box(x + fw * .76, y + fh * .66, 8, 8, 4, '#ffd479');
+        g.fillStyle = '#3d2430'; g.fillRect(x, y + fh * .88, fw, fh * .12);
+        g.fillStyle = '#4f8a52';
+        for (const [dx, dy, r] of [[.875, .74, .038], [.905, .7, .03], [.855, .69, .027]]) { g.beginPath(); g.arc(x + fw * dx, y + fh * dy, fw * r, 0, Math.PI * 2); g.fill(); }
+        box(x + fw * .845, y + fh * .77, fw * .06, fh * .11, 4, '#a85a35');
+        g.restore();
+      };
+      const button = (bx, by, bw, bh, label, solid) => {
+        box(bx, by, bw, bh, bh / 2, solid ? ink : null, ink);
+        text(label, bx + bw / 2, by + bh / 2 + 2, Math.round(bh * .44), solid ? '#fff4e0' : ink, 800, 'center');
+      };
+      const card = (x, y, cw, ch, title) => {
+        box(x, y, cw, ch, 14, '#fff', 'rgba(51,32,42,.18)');
+        box(x + 18, y + 18, 26, 26, 8, amber);
+        text(title, x + 56, y + 32, 20, ink, 800, 'left', cw - 70);
+        for (let k = 0; k < 2; k++) box(x + 18, y + 62 + k * 24, (cw - 36) * (k ? .62 : .9), 11, 6, 'rgba(51,32,42,.2)');
       };
       if (phone) {
-        box(x + 7 * u, y + 108, 74 * u, 34, 10, ink); box(x + 7 * u, y + 156, 56 * u, 34, 10, ink);
-        box(x + 7 * u, y + 212, 82 * u, 14, 7, soft); box(x + 7 * u, y + 236, 66 * u, 14, 7, soft);
-        button(x + 7 * u, y + 276, 86 * u, 68, 'CALL', true, 'call');
-        button(x + 7 * u, y + 358, 86 * u, 68, 'BOOK', false, 'book');
-        box(x + 7 * u, y + 448, 86 * u, ph - 476, 14, soft);
+        front(m, 150, w - 2 * m, 270);
+        text('Your Shop Name', w / 2, 468, 54, ink, 800, 'center', w - 2 * m);
+        text('A line about what you do best', w / 2, 514, 25, '#6d5560', 600, 'center', w - 2 * m);
+        button(m, 548, 270, 76, 'Call', true); button(w - m - 270, 548, 270, 76, 'Book', false);
+        card(m, 652, 270, 124, 'Services'); card(w - m - 270, 652, 270, 124, 'Hours');
       } else {
-        box(x + 6 * u, y + 108, 42 * u, 34, 10, ink); box(x + 6 * u, y + 156, 31 * u, 34, 10, ink);
-        box(x + 6 * u, y + 214, 40 * u, 13, 6, soft); box(x + 6 * u, y + 238, 33 * u, 13, 6, soft);
-        button(x + 6 * u, y + 282, 20 * u, 62, 'CALL', true, 'call');
-        button(x + 28 * u, y + 282, 20 * u, 62, 'BOOK', false, 'book');
-        box(x + 55 * u, y + 90, 39 * u, 260, 14, soft);
-        for (let k = 0; k < 3; k++) box(x + 6 * u + k * 30 * u, y + 372, 28 * u, ph - 392, 10, null, soft);
+        text('Your Shop', m, 200, 64, ink); text('Name', m, 270, 64, ink);
+        text('A line about what you do best', m, 328, 22, '#6d5560', 600);
+        button(m, 362, 180, 62, 'Call', true); button(m + 198, 362, 180, 62, 'Book', false);
+        front(w * .52, 154, w * .48 - m, 272);
+        const cw = (w - 2 * m - 36) / 3;
+        ['What we do', 'When we\u2019re open', 'Where we are'].forEach((t, k) => card(m + k * (cw + 18), 452, cw, 118, t));
       }
       return c;
     }
@@ -842,11 +866,12 @@ void main(){
         }
       });
       /* photo-scanned street lamps with volumetric light cones */
-      for (const k of (phone ? [2, 4, 6] : [1, 3, 5, 7])) {
+      /* none where the first camera would see a post or glow across a sign or window */
+      for (const k of (phone ? [2, 4, 6] : [4, 6])) {
         const a = L.shops[k - 1], b = L.shops[k], th = (a.th - a.W / 2 / L.R + b.th + b.W / 2 / L.R) / 2, z0 = 2.75;
         const x = (L.R - z0) * Math.sin(th), z = L.R - (L.R - z0) * Math.cos(th), sc = 1.22, yaw = -th + Math.PI / 2;
         const m = M.chain(M.tr(x, 0, z), M.ry(yaw), M.sc(sc, sc, sc));
-        streetProps.push({ mod: models.lamp, m, rim: [1, .74, .4] });
+        streetProps.push({ mod: models.lamp, m, rim: [1, .74, .4], c: [x, 2.4, z], r: 3 });
         shadow(x, z, -th, 1.3, 1.3);
         const g = models.lamp.glow || [0, 3.4, 0];
         const lx = x + (Math.cos(yaw) * g[0] + Math.sin(yaw) * g[2]) * sc, ly = g[1] * sc, lz = z + (-Math.sin(yaw) * g[0] + Math.cos(yaw) * g[2]) * sc;
@@ -863,24 +888,25 @@ void main(){
         const mod = models[name], sh = L.shops[shopIdx];
         if (!mod || !sh) return;
         const p = sh.local(lx, ly, lz), yaw = -sh.th + ry;
-        streetProps.push({ mod, m: M.chain(M.tr(p[0], p[1], p[2]), M.ry(yaw), M.rx(rx), M.sc(sc, sc, sc)), rim: sh.neon });
+        const base = M.chain(M.tr(p[0], p[1], p[2]), M.ry(yaw), M.rx(rx));
+        streetProps.push({ mod, base, sc, m: M.mul(base, M.sc(sc, sc, sc)), rim: sh.neon, c: [p[0], p[1] + mod.size[1] * sc / 2, p[2]], r: Math.hypot(...mod.size) * sc,
+          loose: ly === 0 && !['car', 'manhole'].includes(name), t0: -9 });
         if (ly === 0) shadow(p[0], p[2], yaw, mod.size[0] * sc * 1.5 + .15, mod.size[2] * sc * 1.5 + .15);
       };
       const half = i => L.shops[i].W / 2;
-      placeProp('hydrant', 0, -half(0) + .35, 0, 2.35, 1.15, .3);
-      placeProp('planter', 0, -.9, 0, .5, .95);
-      placeProp('planter', 1, -.6, 0, .5, 1.0);
-      placeProp('planter', 5, -.7, 0, .5, 1.0);
-      if (!phone) placeProp('bench', 1, -half(1) + 1.0, 0, 1.9, 1.15, .12); /* on phones it would cover the demo window */
+      /* phones show no loose pieces: they would sit half behind the card or across the demo */
+      const beside = i => L.shops[i].win.x + L.shops[i].win.w - 1.0; /* under the window, clear of the card */
+      if (!phone) placeProp('hydrant', 0, -half(0) + .35, 0, 2.35, 1.15, .3);
+      if (!phone) placeProp('bench', 1, beside(1), 0, 1.85, .72, .06);
       if (!phone) placeProp('trash', 2, -half(2) + .3, 0, 1.3, 1.1, .2);
-      placeProp('plant', 2, 1.3, 0, .55, 2.6);
-      if (!phone) placeProp('utility', 3, -half(3) + .34, .75, .24, .85);
-      placeProp('plant', 3, -1.4, 0, .5, 2.4, 1.2);
+      if (!phone) placeProp('plant', 2, 1.3, 0, .55, 2.6);
+      if (!phone) placeProp('utility', 3, -half(3) + .07, .75, .24, .55);
+      if (!phone) placeProp('plant', 3, -1.4, 0, .5, 2.4, 1.2);
       if (!phone) placeProp('barrel', 4, -half(4) + .5, 0, 1.0, 1.05);
       placeProp('car', 7, -half(7) - 2.9, 0, 3.7, 1.12, Math.PI / 2 + .06);
-      if (!phone) placeProp('bench', 6, -half(6) + 1.0, 0, 1.9, 1.15, -.12);
+      if (!phone) placeProp('bench', 6, beside(6), 0, 1.85, .72, -.06);
       if (!phone) placeProp('stool', 6, half(6) - 1.3, 0, 1.7, 1.2);
-      placeProp('plant', 7, -half(7) + .5, 0, .6, 3, 2.2);
+      if (!phone) placeProp('plant', 7, -half(7) + .5, 0, .6, 3, 2.2);
       placeProp('manhole', 2, 1.0, -.035, 4.6, 1.2);
       placeProp('manhole', 5, -.6, -.035, 4.4, 1.2);
       for (const i of [1, 3, 6]) placeProp('aircon', i, -half(i) + .72, L.height + .75, .24, .72);
@@ -899,13 +925,14 @@ void main(){
         [['wetsign', -.18, 0, .12, 1.6, .3], ['bucket', .3, 0, -.12, 1.15, 0], ['cleaner', .2, 0, .34, 2.2, -.4]],
         [['barrel', 0, 0, 0, .9, 0], ['cans', 0, .84, 0, 2.3, -.3]],
         [['toolchest', .05, 0, -.15, 1.2, -.2], ['tyre', -.35, 0, .35, 1.05, 0, 1], ['tyre', -.33, .17, .36, 1.05, .5, 1], ['tyre', -.36, .34, .34, 1.05, 1, 1]],
-        [['cafe', 0, 0, .2, .95, Math.PI / 2]],
+        [['chair', 0, 0, 0, 1.0, .1]],
         [['chair', 0, 0, 0, 1.0, .55]],
         [['crate', 0, 0, 0, 1.0, .5], ['box', 0, .47, 0, 1.15, -.2], ['box', .55, 0, .25, 1.0, .9]]
       ];
       L.shops.forEach((sh, i) => {
         const w = sh.win, dx = (w.x + w.w + .42 + sh.W / 2 - .3) / 2;
-        const lx = phone ? w.x + w.w - .42 : dx + (sh.s.pole ? .2 : 0), lz = phone ? 1.05 : 1.15, k = phone ? .78 : 1;
+        /* phones: forward, in the strip of pavement between the window and the card (app.js frames for it) */
+        const lx = phone ? w.x + w.w - .55 : dx + (sh.s.pole ? .2 : 0), lz = phone ? HERO_Z : 1.15, k = phone ? 1 : 1.2;
         const p = sh.local(lx, 0, lz);
         const items = (HERO[i] || []).map(([name, x, y, z, sc, ry, flat]) => ({ mod: models[name], x, y, z, sc, ry, flat }));
         let height = 0, wide = 0;
@@ -913,8 +940,7 @@ void main(){
           height = Math.max(height, it.y + (it.flat ? it.mod.size[2] : it.mod.size[1]) * it.sc);
           wide = Math.max(wide, Math.abs(it.x) + Math.max(it.mod.size[0], it.mod.size[2]) * it.sc / 2);
         }
-        heroes[i] = { pos: p, yaw: -sh.th, k, items, height: height * k };
-        shadow(p[0], p[2], -sh.th, wide * 2.3 * k, wide * 2.0 * k);
+        heroes[i] = { pos: p, yaw: -sh.th, k, items, raw: height, wide };
       });
       /* drifting vent steam wisps along the curb */
       for (const si of [1, 4, 6]) {
@@ -1027,6 +1053,7 @@ void main(){
         const here = q.shop === cur.fogShop;
         gl.uniform1f(u.uFogK, here ? cur.fogK : cur.fogIdle); gl.uniform1f(u.uMaskOn, here ? 1 : 0);
       } else if (q.sign !== undefined) gl.bindTexture(gl.TEXTURE_2D, signTex[q.sign] || blank);
+      if (q.sign !== undefined && !cur.live) uv = zero4; /* a still picture never catches the flicker */
       gl.uniform4fv(u.uUV, uv);
       if (q.mode === 5) g = q.gain * (1 + glow * .8) * (forBloom ? .4 : 1);
       if (q.mode === 21) g = q.gain;
@@ -1046,21 +1073,69 @@ void main(){
     }
     function drawShadows() {
       gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      for (const q of shadows) draw(q);
+      for (const q of shadows) if (inView(q)) draw(q);
       gl.depthMask(true); gl.disable(gl.BLEND);
     }
     function drawGlows() {
       gl.enable(gl.BLEND); gl.depthMask(false);
       for (const q of glows) {
+        if (!inView(q)) continue;
         if (q.additive) gl.blendFunc(gl.SRC_ALPHA, gl.ONE); else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         draw(q);
       }
       gl.depthMask(true); gl.disable(gl.BLEND);
     }
-    /* centre of each shop's object group: used for taps, halos and bubbles */
-    function propSpot(i) {
+    /* how big each shop's object group is right now: on phones it must fit under the window, or it is hidden */
+    function heroK(i) {
       const h = heroes[i];
-      return { p: [h.pos[0], h.height * .55, h.pos[2]], s: Math.max(.8, h.height * .85) };
+      if (!h) return 0;
+      const k = L.phone ? Math.min(h.k, (state.heroMax[i] || 0) / h.raw) : h.k;
+      return k * (state.grow[i] === undefined ? 1 : state.grow[i]);
+    }
+    /* centre of each shop's object group: used for halos and bubbles */
+    function propSpot(i) {
+      const h = heroes[i], k = heroK(i);
+      return { p: [h.pos[0], h.raw * k * .55, h.pos[2]], s: Math.max(L.phone ? .4 : .8, h.raw * k * .85), k };
+    }
+    /* each shop's object has its own move; age is seconds since the tap (-1 when at rest) */
+    function move(i, name, n, age) {
+      const o = { lift: 0, turn: 0, rx: 0, rz: 0 };
+      if (age < 0) return o;
+      const fade = k => Math.exp(-age * k), arc = d => age < d ? Math.sin(Math.PI * age / d) : 0;
+      if (i === 0) o.turn = Math.PI * 2 * smooth(Math.min(1, age / 1.3));            /* chair swivels */
+      else if (i === 1) o.rz = Math.sin(age * 11) * .24 * fade(2.2);                 /* board rocks */
+      else if (i === 2) {                                                            /* wet-floor sign wobbles */
+        if (name === 'wetsign') o.rz = Math.sin(age * 13) * .32 * fade(2);
+        else if (name === 'cleaner') { o.lift = arc(.8) * .32; o.rz = -arc(.8) * .6; }
+        else o.lift = Math.abs(Math.sin(age * 9)) * .1 * fade(3);
+      } else if (i === 3) {                                                          /* spray cans hop */
+        if (name === 'cans') { o.lift = Math.abs(Math.sin(age * 10)) * .2 * fade(2); o.turn = Math.sin(age * 8) * .7 * fade(1.8); }
+        else o.rz = Math.sin(age * 17) * .035 * fade(3);
+      } else if (i === 4) {                                                          /* tyres bounce, drawer opens */
+        if (name === 'tyre') { const a = Math.max(0, age - n * .07); o.lift = Math.abs(Math.sin(a * 8)) * .24 * Math.exp(-a * 1.8); }
+      } else if (i === 5) o.rx = -arc(1.5) * .34;                                    /* chair reclines */
+      else if (i === 6) o.lift = arc(1.6) * .2 * (1 + .2 * Math.sin(age * 20));      /* chair pumps up */
+      else { const a = Math.max(0, age - n * .14); o.lift = Math.abs(Math.sin(a * 7)) * .22 * Math.exp(-a * 2.2); } /* boxes hop */
+      return o;
+    }
+    /* skip whatever the camera cannot see */
+    let planes = [];
+    function frustum(vp) {
+      const row = i => [vp[i], vp[4 + i], vp[8 + i], vp[12 + i]], w = row(3);
+      planes = [];
+      for (let a = 0; a < 3; a++) for (const s of [1, -1]) {
+        const p = row(a).map((v, k) => w[k] + s * v), len = Math.hypot(p[0], p[1], p[2]);
+        planes.push(p.map(v => v / len));
+      }
+    }
+    const seen = (c, r) => planes.every(p => p[0] * c[0] + p[1] * c[1] + p[2] * c[2] + p[3] > -r);
+    function inView(q) {
+      if (!q.c) {
+        const m = q.m;
+        q.c = [m[0] * .5 + m[4] * .5 + m[12], m[1] * .5 + m[5] * .5 + m[13], m[2] * .5 + m[6] * .5 + m[14]];
+        q.r = .5 * (Math.hypot(m[0], m[1], m[2]) + Math.hypot(m[4], m[5], m[6]));
+      }
+      return seen(q.c, q.r);
     }
     function meshStart(vp, camPos, st) {
       gl.useProgram(mesh.p); gl.bindVertexArray(meshVao);
@@ -1069,52 +1144,86 @@ void main(){
       gl.uniform3fv(mesh.u.uLP, lightPos); gl.uniform3fv(mesh.u.uLC, lightCol);
       gl.uniform1i(mesh.u.uTex, 0); gl.activeTexture(gl.TEXTURE0);
     }
-    function drawModel(mod, m, glowOnly) {
+    function drawModel(mod, m, glowOnly, tint) {
       gl.uniformMatrix4fv(mesh.u.uM, false, m);
       for (const part of mod.parts) {
         if (glowOnly && !part.glow) continue;
         gl.uniform1i(mesh.u.uKind, part.glow ? 2 : 5);
         if (part.glow) gl.uniform3f(mesh.u.uColor, 1, .74, .42);
-        else { gl.uniform3f(mesh.u.uColor, 1.12, 1.12, 1.12); gl.bindTexture(gl.TEXTURE_2D, artTex(part.tex)); }
+        else { gl.uniform3fv(mesh.u.uColor, tint || [1.12, 1.12, 1.12]); gl.bindTexture(gl.TEXTURE_2D, artTex(part.tex)); }
         gl.drawArrays(gl.TRIANGLES, part.range[0], part.range[1]);
       }
     }
-    function drawStreetProps(vp, camPos, st, glowOnly) {
+    function drawStreetProps(vp, camPos, st, glowOnly, mirrored) {
       meshStart(vp, camPos, st);
       gl.uniform3f(mesh.u.uKey, .25, .8, .55);
       gl.uniform1f(mesh.u.uHot, 0);
-      for (const sp of streetProps) { gl.uniform3fv(mesh.u.uRim, sp.rim); drawModel(sp.mod, sp.m, glowOnly); }
+      for (const sp of streetProps) {
+        /* only the tall pieces show up in the wet street; the rest is not worth drawing twice */
+        if (mirrored && sp.mod !== models.lamp && sp.mod !== models.car) continue;
+        if (!seen(sp.c, sp.r)) continue;
+        const age = st.clock - (sp.t0 === undefined ? -9 : sp.t0);
+        const m = sp.loose && st.live && age >= 0 && age < 1.5 ? M.chain(sp.base, M.rz(Math.sin(age * 15) * .13 * Math.exp(-age * 3)), M.sc(sp.sc, sp.sc, sp.sc)) : sp.m;
+        gl.uniform3fv(mesh.u.uRim, sp.rim); drawModel(sp.mod, m, glowOnly);
+      }
     }
-    function drawProps(vp, camPos, st, glowOnly) {
+    function drawProps(vp, camPos, st, glowOnly, mirrored) {
       if (glowOnly) return;
       meshStart(vp, camPos, st);
       L.shops.forEach((sh, i) => {
-        const h = heroes[i], hot = st.hot[i] || 0, sc = h.k * (1 + .08 * hot);
+        const h = heroes[i], k = heroK(i);
+        if (k < .04 || (mirrored && i !== Math.max(0, st.focus)) || !seen([h.pos[0], h.raw * k / 2, h.pos[2]], (h.raw + h.wide) * k)) return;
+        const hot = st.hot[i] || 0, sc = k * (1 + .08 * hot), age = st.live && st.act[i] !== undefined ? st.act[i] : -1;
+        /* while you stand at a shop its object gives a small hop now and then, to say it can be touched */
+        const beat = st.clock % 3.6, hop = st.live && st.focus === i && age < 0 && beat < .55 ? Math.sin(Math.PI * beat / .55) * .055 : 0;
         const key = V.norm([sh.n[0] - sh.tx[0] * .5, 1, sh.n[2] - sh.tx[2] * .5]);
         gl.uniform3fv(mesh.u.uKey, key); gl.uniform3fv(mesh.u.uRim, sh.neon); gl.uniform1f(mesh.u.uHot, hot);
-        const G = M.chain(M.tr(h.pos[0], 0, h.pos[2]), M.ry(h.yaw), M.ry((st.spin[i] || 0) + st.look[0] * .22 * (.4 + hot)), M.sc(sc, sc, sc));
+        const G = M.chain(M.tr(h.pos[0], 0, h.pos[2]), M.ry(h.yaw), M.ry(st.look[0] * .22 * (.4 + hot)), M.sc(sc, sc, sc));
+        const seenName = {};
         for (const it of h.items) {
-          let m = M.chain(G, M.tr(it.x, it.y, it.z), M.ry(it.ry), M.sc(it.sc, it.sc, it.sc));
+          const name = it.name, n = seenName[name] = (seenName[name] || 0) + 1, o = move(i, name, i === 7 ? h.items.indexOf(it) : n - 1, age);
+          let m = M.chain(G, M.tr(it.x, it.y + o.lift + hop, it.z), M.rz(o.rz), M.rx(o.rx), M.ry(it.ry + o.turn), M.sc(it.sc, it.sc, it.sc));
           if (it.flat) m = M.chain(m, M.tr(0, it.mod.size[2] / 2, 0), M.rx(Math.PI / 2), M.tr(0, -it.mod.size[1] / 2, 0));
-          drawModel(it.mod, m, false);
+          const open = name === 'toolchest' && age >= 0 && age < 2.2 ? Math.min(1, Math.sin(Math.PI * age / 2.2) * 1.8) : 0;
+          if (open) {
+            const lo = it.mod.size[1] * .42, hi = it.mod.size[1] * .66;
+            gl.uniform3f(mesh.u.uBand, lo, hi, -1); drawModel(it.mod, m, false, WARM);
+            gl.uniform3f(mesh.u.uBand, lo, hi, 1); drawModel(it.mod, M.mul(m, M.tr(0, 0, it.mod.size[2] * .7 * open)), false, WARM);
+            gl.uniform3f(mesh.u.uBand, 0, 0, 0);
+          } else drawModel(it.mod, m, false, WARM);
         }
       });
+    }
+    /* a tight contact shadow and a pool of warm light under each object */
+    function drawFootings() {
+      setSurf(cur.vp, cur.camPos);
+      gl.enable(gl.BLEND); gl.depthMask(false);
+      L.shops.forEach((sh, i) => {
+        const h = heroes[i], k = heroK(i);
+        if (k < .04) return;
+        const flat = (y, w, d, extra) => Object.assign({ m: M.chain(M.tr(h.pos[0], y, h.pos[2]), M.ry(h.yaw), M.rx(-Math.PI / 2), M.tr(-w / 2, -d / 2, 0), M.sc(w, d, 1)), size: [w, d] }, extra);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE); draw(flat(.014, h.wide * 3.6 * k, h.wide * 3 * k, { mode: 5, color: [1, .66, .36], gain: .3 }));
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); draw(flat(.018, h.wide * 1.7 * k, h.wide * 1.4 * k, { mode: 21, color: [0, 0, 0], gain: .92 }));
+      });
+      gl.depthMask(true); gl.disable(gl.BLEND);
     }
     /* soap bubbles from the spray bottle */
     function drawBubbles(vp, camPos, st) {
       const i = L.shops.findIndex(sh => sh.s.sparkle);
-      if (i < 0) return;
+      if (i < 0 || heroK(i) < .04) return;
       const sh = L.shops[i], spot = propSpot(i), n = 18, t = st.live;
+      /* on phones the bubbles stay under the window */
+      const rise = L.phone ? Math.max(.1, (state.heroMax[i] || 0) - spot.p[1]) : 1.25 * spot.s, age = st.act[i] === undefined ? -1 : st.act[i];
       meshStart(vp, camPos, st);
       gl.uniform3fv(mesh.u.uRim, sh.neon); gl.uniform1i(mesh.u.uKind, 4); gl.uniform1f(mesh.u.uHot, 0);
       gl.uniform3fv(mesh.u.uKey, V.norm([sh.n[0], 1, sh.n[2]])); gl.uniform3f(mesh.u.uColor, 1, 1, 1);
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); gl.depthMask(false);
-      const burst = Math.min(1, Math.abs(st.spin[i] % (Math.PI * 2)) / 2);
+      const burst = age >= 0 && age < 1.8 ? Math.sin(Math.PI * age / 1.8) : 0;
       const r = rng(19);
       for (let k = 0; k < n; k++) {
         const h = r(), h2 = r(), h3 = r(), ph = (t * (.12 + .1 * h) + h2) % 1;
-        const x = ((h - .5) * 1.1 + Math.sin(t * 1.2 + k) * .07) * (1 + burst), y = -.1 + ph * 1.25 * spot.s, z = (h3 - .5) * .5;
-        const rad = (.03 + .06 * h3) * Math.min(1, ph * 6) * Math.min(1, (1 - ph) * 5) * spot.s;
+        const x = ((h - .5) * 1.1 + Math.sin(t * 1.2 + k) * .07) * (1 + burst), y = -.1 + ph * rise, z = (h3 - .5) * .5;
+        const rad = (.03 + .06 * h3) * (1 + burst * .5) * Math.min(1, ph * 6) * Math.min(1, (1 - ph) * 5) * spot.s;
         const m = M.chain(M.tr(spot.p[0], spot.p[1], spot.p[2]), M.ry(-sh.th), M.tr(x * spot.s, y, z), M.sc(rad, rad, rad));
         gl.uniformMatrix4fv(mesh.u.uM, false, m);
         gl.drawArrays(gl.TRIANGLES, bubbleRange[0], bubbleRange[1]);
@@ -1125,9 +1234,10 @@ void main(){
     function drawHalos(st) {
       gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
       L.shops.forEach((sh, i) => {
+        if (heroK(i) < .04) return;
         const spot = propSpot(i), k = spot.s * 1.9;
         const m = M.chain(M.tr(spot.p[0] - sh.n[0] * .3, spot.p[1], spot.p[2] - sh.n[2] * .3), M.ry(-sh.th), M.tr(-k / 2, -k / 2, 0), M.sc(k, k, 1));
-        draw({ m, size: [k, k], mode: 5, color: sh.neon, gain: .07 + .34 * (st.hot[i] || 0), shop: i });
+        draw({ m, size: [k, k], mode: 5, color: sh.neon, gain: .07 + .34 * (st.hot[i] || 0) + (st.live && st.focus === i ? .05 + .05 * Math.sin(st.clock * 2.6) : 0), shop: i });
       });
       gl.depthMask(true); gl.disable(gl.BLEND);
     }
@@ -1149,7 +1259,9 @@ void main(){
 
     function render(state) {
       cur = state;
+      load.calls = 0; load.tris = 0;
       const c = camera(state.pose, T.w, T.h);
+      cur.vp = c.vp; cur.camPos = c.pos;
       lights(state);
       gl.activeTexture(gl.TEXTURE0);
       /* reflection pass */
@@ -1157,9 +1269,11 @@ void main(){
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       drawSky(c, true);
       setSurf(c.vpMirror, c.pos);
-      for (const q of opaque) draw(q);
-      drawStreetProps(c.vpMirror, c.pos, state, false);
-      drawProps(c.vpMirror, c.pos, state, false);
+      frustum(c.vpMirror);
+      /* trim too small to read in a reflection is left out */
+      for (const q of opaque) if (inView(q) && q.r > .22) draw(q);
+      drawStreetProps(c.vpMirror, c.pos, state, false, true);
+      drawProps(c.vpMirror, c.pos, state, false, true);
       setSurf(c.vpMirror, c.pos);
       drawGlows();
       /* main pass */
@@ -1178,8 +1292,10 @@ void main(){
       bind(4, artTex('w/concrete_pavement')); bind(5, artTex('w/asphalt_02'));
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       setSurf(c.vp, c.pos);
-      for (const q of opaque) draw(q);
+      frustum(c.vp);
+      for (const q of opaque) if (inView(q)) draw(q);
       drawShadows();
+      drawFootings();
       drawGlows();
       drawHalos(state);
       drawStreetProps(c.vp, c.pos, state, false);
@@ -1205,7 +1321,7 @@ void main(){
       setSurf(c.vp, c.pos);
       gl.activeTexture(gl.TEXTURE0);
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
-      for (const q of blooms) draw(q, true);
+      for (const q of blooms) if (inView(q)) draw(q, true);
       drawStreetProps(c.vp, c.pos, state, true);
       drawProps(c.vp, c.pos, state, true);
       gl.disable(gl.BLEND);
@@ -1246,11 +1362,12 @@ void main(){
       drawShapes(state);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
       state.dirty = false;
+      state.load = { calls: load.calls, tris: Math.round(load.tris) };
       return c;
     }
 
     const state = { time: 0, rain: 1, fade: 1, glow: [], scroll: [], dim: 0, shade: .3, focus: -1, ripples: new Float32Array(40).fill(-99), pose: null, dirty: true,
-      live: 0, look: [0, 0], spin: [], hot: [], ptr: [0, 0], push: 0, speed: 0, wave: new Float32Array(4), fogShop: -1, fogK: 0, fogIdle: 0,
+      live: 0, look: [0, 0], act: [], grow: [], heroMax: [], clock: 0, hot: [], ptr: [0, 0], push: 0, speed: 0, wave: new Float32Array(4), fogShop: -1, fogK: 0, fogIdle: 0,
       shapes: new Float32Array(SHAPE_MAX * SHAPE_FLOATS), shapeCount: 0, shapeMax: SHAPE_MAX, hole: new Float32Array([-1, -1, -1, -1]) };
 
     return {
@@ -1286,10 +1403,27 @@ void main(){
       smooth, V, uploadMask,
       /* where a shop's 3D object sits on screen */
       propRect(c, i, cssW, cssH) {
-        const spot = propSpot(i), n = project(c.vp, spot.p), top = project(c.vp, [spot.p[0], spot.p[1] + .52 * spot.s, spot.p[2]]);
-        if (!n || !top) return null;
-        return { x: (n[0] * .5 + .5) * cssW, y: (.5 - n[1] * .5) * cssH, r: Math.abs(top[1] - n[1]) * .5 * cssH };
-      }
+        const h = heroes[i], k = heroK(i), sh = L.shops[i];
+        if (!h || k < .04 || (state.grow[i] !== undefined && state.grow[i] < .6)) return null;
+        const xs = [], ys = [];
+        for (const dx of [-1, 1]) for (const up of [0, 1]) {
+          const n = project(c.vp, [h.pos[0] + sh.tx[0] * dx * h.wide * k, up * h.raw * k, h.pos[2] + sh.tx[2] * dx * h.wide * k]);
+          if (!n) return null;
+          xs.push((n[0] * .5 + .5) * cssW); ys.push((.5 - n[1] * .5) * cssH);
+        }
+        const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+        if (x1 < 8 || x0 > cssW - 8) return null;
+        return { x0, y0, x1, y1, x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+      },
+      /* a tap near a loose street piece makes it wobble */
+      nudge(c, x, y, cssW, cssH) {
+        for (const sp of streetProps) {
+          if (!sp.loose) continue;
+          const n = project(c.vp, sp.c);
+          if (n && Math.hypot(x - (n[0] * .5 + .5) * cssW, y - (.5 - n[1] * .5) * cssH) < 70) sp.t0 = state.clock;
+        }
+      },
+      heroZ: HERO_Z
     };
   };
 })();

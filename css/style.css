@@ -22,8 +22,9 @@ html:not(.walking) .hit span{bottom:auto;top:calc(100% + 8px);font-size:12px}
 .top>*{pointer-events:auto}
 .mark{font:900 26px/1 'Big Shoulders Display',sans-serif;text-transform:uppercase;letter-spacing:.04em;text-decoration:none;opacity:0;transition:opacity .4s;text-shadow:0 0 18px rgba(255,59,99,.7)}
 html.walking .mark,html.nogl .mark,.mark:focus-visible{opacity:1}
-/* keeps scrolling card text from colliding with the wordmark */
-.top::before{content:'';position:absolute;left:0;top:0;width:420px;max-width:100%;height:96px;background:radial-gradient(100% 100% at 0 0,rgba(10,7,16,.97) 45%,rgba(10,7,16,0) 100%);z-index:-1;opacity:0;transition:opacity .4s}
+/* scrolling card text fades out before it reaches the wordmark */
+.top::before{content:'';position:absolute;left:0;top:0;width:560px;max-width:100%;height:104px;background:linear-gradient(180deg,#0a0710 0,#0a0710 60px,rgba(10,7,16,0) 100%);-webkit-mask-image:linear-gradient(90deg,#000 80%,transparent);mask-image:linear-gradient(90deg,#000 80%,transparent);z-index:-1;opacity:0;transition:opacity .4s}
+@media (orientation:portrait){.top::before{width:100%;-webkit-mask-image:none;mask-image:none}}
 html.walking .top::before{opacity:1}
 .tools{display:flex;gap:8px}
 .pill{display:inline-flex;align-items:center;justify-content:center;min-height:40px;min-width:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--panel);font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap}
@@ -119,12 +120,15 @@ html.still *{transition:none!important}
 /* phones and tall screens: the card sits under the window */
 @media (orientation:portrait){
   .pin{align-items:flex-end;justify-content:center;padding:0 10px max(12px,env(safe-area-inset-bottom))}
-  .card{width:min(100%,560px);padding:14px 16px 16px}
-  .card h2{font-size:clamp(25px,7.2vw,40px);margin:4px 0 2px}
-  .blurb{margin:8px 0;font-size:13.5px;line-height:1.45}
-  .card .concept{font-size:11.5px}
-  .card .actions{margin-top:10px}
-  .card .actions .btn{flex:1;min-height:44px}
+  .card{width:min(100%,560px);padding:10px 14px 12px}
+  .where{font-size:12px;line-height:1.3}
+  .place{font-size:13px;line-height:1.35}
+  .card h2{font-size:clamp(24px,6.6vw,40px);margin:3px 0 1px}
+  .blurb{margin:5px 0;font-size:13px;line-height:1.38}
+  .card .concept{font-size:11px;line-height:1.3}
+  .card .actions{margin-top:8px;gap:8px}
+  .card .actions .btn{flex:1 1 0;min-height:44px;white-space:nowrap;padding:0 10px}
+  .card .actions .btn.primary{flex-grow:1.35}
   #dots{display:none}
   .hero{padding-top:84px}
   h1{font-size:clamp(84px,31vw,230px)}
@@ -160,6 +164,10 @@ html.walking #scrim::before{opacity:0}
 html.walking #scrim::after{opacity:1}
 html.at-index #scrim,html.nogl #scrim{display:none}
 #hits{z-index:1}
+/* the door objects can be touched */
+html.on-prop,html.on-prop *{cursor:pointer}
+#tap-hint{position:fixed;left:0;top:0;z-index:4;pointer-events:none;background:var(--amber);color:#160d02;font-weight:800;font-size:13px;line-height:1.3;padding:5px 12px;border-radius:99px;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+#tap-hint[hidden],html.at-index #tap-hint,html.viewing #tap-hint{display:none}
 .pill.quiet,.pill.quiet[aria-pressed=true]{background:var(--panel);border-color:var(--line);color:var(--ink)}
 .pill.quiet:hover{border-color:var(--ink)}
 #note{position:fixed;right:14px;top:64px;z-index:6;max-width:min(330px,calc(100vw - 28px));background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 13px;font-size:12.5px;line-height:1.45;color:var(--ink)}

@@ -62,6 +62,7 @@
     stops.append(sec); sections.push(sec); cards.push(card);
 
     const hit = el('button', { type: 'button', class: 'hit', tabindex: '-1', 'aria-hidden': 'true', onclick: e => {
+      if (e.detail && propAt(e.clientX, e.clientY) >= 0) return; /* the object under the finger wins */
       if (current === i + 1) openViewer(i, card.querySelector('button')); else goTo(i + 1);
     } }, el('span', {}, s.name));
     hit.addEventListener('pointerenter', () => hover = i);
@@ -92,7 +93,8 @@
   {
     const n = sites.length, sec = $('#next');
     sections.push(sec); cards.push($('.card', sec));
-    const hit = el('button', { type: 'button', class: 'hit', tabindex: '-1', 'aria-hidden': 'true', onclick: () => {
+    const hit = el('button', { type: 'button', class: 'hit', tabindex: '-1', 'aria-hidden': 'true', onclick: e => {
+      if (e.detail && propAt(e.clientX, e.clientY) >= 0) return;
       if (current === STOPS) $('#want').scrollIntoView({ behavior: still ? 'auto' : 'smooth' }); else goTo(STOPS);
     } }, el('span', {}, NEXT.name));
     hit.addEventListener('pointerenter', () => hover = n);
@@ -255,7 +257,9 @@
       const span = i ? vh * .62 : vh * .92;
       const enter = Math.max(0, Math.min(1, (y - (t - span)) / span));
       if (enter > 0) s = i + enter;
-      scroll[i] = Math.max(0, Math.min(1, (y - t - vh * .05) / Math.max(1, h - vh * .65)));
+      /* the window rests on the top of the page, peeks a little further down, then comes back */
+      const peek = Math.max(0, Math.min(1, (y - t - vh * .45) / (vh * .5)));
+      scroll[i] = .17 * Math.sin(Math.PI * peek);
     }
     const out = Math.max(0, Math.min(1, (y - (indexTop - vh * .95)) / (vh * .85)));
     if (out > 0) s = STOPS + out;
@@ -282,7 +286,14 @@
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fallback('context-lost'); });
 
   let mode = null, size = [0, 0], quality = 1, sCam = null, pointer = [0, 0], par = [0, 0], ptrCss = [0, 0], ptrPush = 0, scrollSpeed = 0, lastScrollY = window.scrollY;
-  let propHover = -1, propRects = [], spinCur = new Array(STOPS).fill(0), spinWant = new Array(STOPS).fill(0), hotCur = new Array(STOPS).fill(0);
+  let propHover = -1, propRects = [], tapped = new Array(STOPS).fill(-99), hotCur = new Array(STOPS).fill(0), lastCam = null;
+  const clock = () => performance.now() / 1000;
+  /* what each object is, for the one-time hint */
+  const THINGS = ['chair', 'chalkboard', 'sign', 'spray cans', 'tool chest', 'chair', 'chair', 'boxes'];
+  let hintState = 0, hintTimer = 0;
+  const hint = el('p', { id: 'tap-hint', 'aria-hidden': 'true' });
+  hint.hidden = true; document.body.append(hint);
+  const endHint = () => { hintState = 2; clearTimeout(hintTimer); hint.hidden = true; };
   let tilt = [0, 0], hasTilt = false;
   let waveOn = false, waveT = 0, wavePos = [0.5, 0.5];
   const stats = window.__block = { fps: 0, frames: 0, quality: 1, get current() { return current; } };
@@ -388,11 +399,24 @@
     const fov = 38, ty = Math.tan(fov * Math.PI / 360);
     L.shops.forEach((sh, i) => {
       const card = cards[i], win = sh.win, need = L.height - win.y + .12;
-      let k, cx, bottom, yaw = 0;
+      let k, cx, bottom, yaw = 0, hmax = 0;
       if (L.phone) {
-        const y0 = 58, y1 = H - card.offsetHeight - 22;
-        k = Math.min(.88 * W / win.w, Math.max(120, y1 - y0) / need);
-        cx = W / 2; bottom = y1 - Math.max(0, (y1 - y0 - need * k) / 2);
+        const y0 = 58, y1 = H - card.offsetHeight - (W > 600 ? 34 : 16), wide = .88 * W / win.w, camY = 2.4, Z = scene.heroZ;
+        /* room under the window for the shop's object; if that would shrink the window too far, drop the object */
+        const near = k => { const d = H / (2 * ty * k); return (d - Z) / d; };
+        let room = Math.min(wide, Math.max(120, y1 - y0) / need), strip = 0;
+        for (let n = 0; n < 5; n++) {
+          strip = camY / near(room) - (camY - win.y); /* pavement under the object, in shop units */
+          room = Math.min(wide, Math.max(80, y1 - y0) / (need + strip));
+        }
+        if (room * win.w >= Math.min(.6 * W, 360)) { /* tablets: a 360px window is still easy to read */
+          k = room; strip *= k; hmax = camY - (camY - win.y + .17) * near(k); /* .17: below the sill as well as the glass */
+          bottom = y1 - strip - Math.max(0, (y1 - y0 - need * k - strip) / 2);
+        } else {
+          k = Math.min(wide, Math.max(120, y1 - y0) / need);
+          bottom = y1 - Math.max(0, (y1 - y0 - need * k) / 2);
+        }
+        cx = W / 2;
       } else {
         /* the whole storefront, a band of wet pavement under it, a slice of the next shop beside it */
         const left = card.offsetLeft + card.offsetWidth + 14, peek = Math.max(130, W * .12);
@@ -405,7 +429,7 @@
       const d = H / (2 * ty * k), camY = 2.4;
       const C = sh.local(win.x + win.w / 2, camY, .03);
       const pos = V.add(C, V.mul(V.add(V.mul(sh.n, Math.cos(yaw)), V.mul(sh.tx, Math.sin(yaw))), d));
-      list.push({ pos, target: C, fov, off: [cx / W * 2 - 1, 1 - 2 * bottom / H - (win.y - camY) / (d * ty)], n: sh.n });
+      list.push({ pos, target: C, fov, off: [cx / W * 2 - 1, 1 - 2 * bottom / H - (win.y - camY) / (d * ty)], n: sh.n, hmax });
     });
 
     const last = list[list.length - 1];
@@ -475,9 +499,9 @@
       const wantHot = (propHover === i || hover === i) ? 1 : 0;
       hotCur[i] = still ? wantHot : hotCur[i] + (wantHot - hotCur[i]) * ease(10);
       st.hot[i] = hotCur[i];
-      spinCur[i] = still ? spinWant[i] : spinCur[i] + (spinWant[i] - spinCur[i]) * ease(6);
-      if (Math.abs(spinWant[i] - spinCur[i]) > .002) moving = true;
-      st.spin[i] = spinCur[i];
+      const age = clock() - tapped[i];
+      st.act[i] = !still && age < 2.6 ? age : -1;
+      if (st.act[i] >= 0) moving = true;
     }
     if (fogMaskDirty && now - fogLastUpload > 32) {
       scene.uploadMask(fogCanvas);
@@ -485,8 +509,9 @@
       dirty = true;
     }
     st.fogShop = still ? -1 : fogShop;
-    st.fogK = still ? 0 : 0.42;
-    st.fogIdle = still ? 0 : 0.06;
+    st.fogK = still ? 0 : 0.8;
+    st.fogIdle = still ? 0 : 0.3;
+    st.clock = clock();
     if (waveOn) {
       waveT += dt * 2.2;
       if (waveT >= 1) { waveOn = false; st.wave.set([0, 0, 0, 0]); }
@@ -507,6 +532,15 @@
 
     const list = poses();
     const pose = poseAt(sCam, list);
+    /* phones show only the object of the shop you stand at, and only where it fits whole */
+    for (let i = 0; i < STOPS; i++) {
+      const phone = mode === 'p', room = list[i + 1].hmax || 0;
+      st.heroMax[i] = room;
+      const to = !phone || (room > 0 && current === i + 1 && Math.abs(sCam - i - 1) < .4) ? 1 : 0;
+      const was = st.grow[i] === undefined ? to : st.grow[i];
+      st.grow[i] = still ? to : was + (to - was) * ease(9);
+      if (Math.abs(st.grow[i] - was) > .002) st.dirty = true;
+    }
     if (!still) {
       /* breathing and a little look-around with the pointer or phone tilt */
       const tx = hasTilt ? Math.max(-1, Math.min(1, pointer[0] * .7 + tilt[0])) : pointer[0];
@@ -564,19 +598,28 @@
     st.shapeCount = scount;
     st.pose = pose;
     const cam = scene.render(st);
+    lastCam = cam;
     dirty = false;
     stats.frames++;
+    stats.load = st.load;
 
     /* click targets follow the windows and 3D props */
     for (let i = 0; i < STOPS; i++) {
       const r = scene.windowRect(cam, i, size[0], size[1]);
       rects[i] = r;
-      propRects[i] = scene.propRect ? scene.propRect(cam, i, size[0], size[1]) : null;
+      propRects[i] = scene.propRect(cam, i, size[0], size[1]);
       const b = hitButtons[i].style;
       const usable = r && r.w > 24 && r.x < size[0] && r.x + r.w > 0 && (sCam < .3 || current === i + 1);
       b.display = usable ? 'block' : 'none';
       if (usable) { b.transform = `translate(${r.x}px,${r.y}px)`; b.width = r.w + 'px'; b.height = r.h + 'px'; }
     }
+
+    const at = current >= 1 ? propRects[current - 1] : null;
+    if (hintState < 2 && at && !still && window.matchMedia('(pointer: coarse)').matches && Math.abs(sCam - current) < .1) {
+      if (!hintState) { hintState = 1; hint.textContent = `Tap the ${THINGS[current - 1]}`; hintTimer = setTimeout(endHint, 6000); }
+      hint.hidden = false;
+      hint.style.transform = `translate(${Math.round(Math.max(64, Math.min(size[0] - 64, at.x)))}px,${Math.round(at.y0 - 8)}px) translate(-50%,-100%)`;
+    } else if (hintState === 1) hint.hidden = true;
 
     /* keep it smooth: lower the resolution if frames run long, and stop the motion if that is not enough */
     if (!still && !document.hidden && raw < 2500) {
@@ -597,21 +640,32 @@
     }
   }
 
+  /* only the object of the shop you are at (the first one on the first screen) can be touched */
   function propAt(x, y) {
-    for (let i = 0; i < propRects.length; i++) {
-      const pr = propRects[i];
-      if (!pr || pr.r < 8) continue;
-      if (Math.hypot(x - pr.x, y - pr.y) <= Math.max(36, pr.r * 1.35)) return i;
+    const i = current ? current - 1 : 0, r = propRects[i];
+    if (!scene || still || !r) return -1;
+    const px = Math.max(8, (48 - (r.x1 - r.x0)) / 2), py = Math.max(8, (48 - (r.y1 - r.y0)) / 2);
+    return x >= r.x0 - px && x <= r.x1 + px && y >= r.y0 - py && y <= r.y1 + py ? i : -1;
+  }
+  /* cards, links and controls keep their own taps */
+  const taken = t => { const c = t && t.closest && t.closest('a,button,input,.card,.top,#note,#viewer,#grid,#all,footer,#dots'); return !!c && !c.closest('#hits'); };
+  const point = (i, hover) => { propHover = i; document.documentElement.classList.toggle('on-prop', hover && i >= 0); };
+  function react(i, x, y) {
+    tapped[i] = clock(); endHint();
+    spawnBurst(x, y, i, 12);
+    if (i === 3) for (let n = 0; n < 26; n++) { /* a puff of paint from the cans */
+      bursts.push({ x: x + (Math.random() - .5) * 20, y: y - 10, vx: (Math.random() - .5) * 110, vy: -60 - Math.random() * 190, sz: 4 + Math.random() * 9, rot: 0, vr: 0,
+        kind: 4, c: shopPalettes[i][n % 3], life: 0, max: .5 + Math.random() * .6 });
     }
-    return -1;
   }
 
+  let press = null;
   window.addEventListener('pointermove', e => {
     if (!scene || still) return;
     ptrCss = [e.clientX, e.clientY];
     pointer = [e.clientX / window.innerWidth * 2 - 1, -(e.clientY / window.innerHeight * 2 - 1)];
     ptrPush = 1;
-    propHover = propAt(e.clientX, e.clientY);
+    point(taken(e.target) ? -1 : propAt(e.clientX, e.clientY), e.pointerType === 'mouse');
     if (fogShop >= 0 && rects[fogShop]) {
       const r = rects[fogShop];
       if (e.clientX >= r.x && e.clientX <= r.x + r.w && e.clientY >= r.y && e.clientY <= r.y + r.h) {
@@ -630,13 +684,7 @@
     ptrCss = [e.clientX, e.clientY];
     pointer = [e.clientX / window.innerWidth * 2 - 1, -(e.clientY / window.innerHeight * 2 - 1)];
     ptrPush = 1;
-    const pi = propAt(e.clientX, e.clientY);
-    if (pi >= 0) {
-      spinWant[pi] += Math.PI * 2;
-      spawnBurst(e.clientX, e.clientY, pi, 14);
-    } else if (!(e.target && e.target.closest && e.target.closest('a,button,.card'))) {
-      spawnBurst(e.clientX, e.clientY, current > 0 ? current - 1 : 0, 10);
-    }
+    press = { x: e.clientX, y: e.clientY, at: e.timeStamp, top: window.scrollY, id: e.pointerId };
     if (fogShop >= 0 && rects[fogShop]) {
       const r = rects[fogShop];
       if (e.clientX >= r.x && e.clientX <= r.x + r.w && e.clientY >= r.y && e.clientY <= r.y + r.h) {
@@ -646,6 +694,21 @@
     const hit = scene.floorHit(pointer[0], pointer[1], size[0], size[1]);
     if (hit) scene.state.ripples.set([hit[0], hit[1], rainTime, 1.4], (ripN++ % 10) * 4);
   }, { passive: true });
+
+  /* a reaction happens on a finished tap, not when a finger lands to scroll */
+  window.addEventListener('pointerup', e => {
+    const p = press; press = null;
+    if (e.pointerType !== 'mouse') point(-1, false);
+    if (!p || !scene || still || e.button > 0 || p.id !== e.pointerId || taken(e.target)) return;
+    if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10 || Math.abs(window.scrollY - p.top) > 4 || e.timeStamp - p.at > 700) return;
+    const i = propAt(e.clientX, e.clientY);
+    if (i >= 0) react(i, e.clientX, e.clientY);
+    else {
+      spawnBurst(e.clientX, e.clientY, current > 0 ? current - 1 : 0, 8);
+      if (lastCam) scene.nudge(lastCam, e.clientX, e.clientY, size[0], size[1]);
+    }
+  }, { passive: true });
+  window.addEventListener('pointercancel', () => { press = null; point(-1, false); }, { passive: true });
 
   window.addEventListener('deviceorientation', e => {
     if (still || e.gamma == null || e.beta == null) return;
